@@ -453,7 +453,8 @@
   }
 
   const state = { ...loadTasks(), reviewItems: [] };
-  document.querySelector('#today-date').textContent = formatToday(new Date());
+  const todayDateElement = document.querySelector('#today-date');
+  if (todayDateElement) todayDateElement.textContent = formatToday(new Date());
   quickAddForm.addEventListener('submit', (event) => {
     event.preventDefault();
     const titleInput = document.querySelector('#task-title-input');
