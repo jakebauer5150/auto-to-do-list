@@ -25,7 +25,10 @@
               <p class="eyebrow">YOUR TASKS</p>
               <h2 id="tasks-heading">The list</h2>
             </div>
-            <div class="task-summary" id="task-summary" aria-live="polite"></div>
+            <div class="section-tools">
+              <div class="task-summary" id="task-summary" aria-live="polite"></div>
+              <button class="clear-all-button" id="clear-all" type="button">Clear all</button>
+            </div>
           </div>
 
           <form class="quick-add" id="quick-add-form">
@@ -96,12 +99,25 @@
             <div class="recommendation-empty" id="recommendation-empty" hidden></div>
           </section>
 
-          <div class="overdue-note" id="overdue-note" role="status" hidden></div>
-          <div class="task-list" id="task-list" aria-live="polite" aria-busy="false"></div>
-          <div class="empty-state" id="empty-state" hidden>
-            <div class="empty-art" aria-hidden="true"><span>✓</span></div>
-            <h3>A clear page is a good place to start.</h3>
-            <p>Your list is ready when you are. Add a task above to give yourself a clear next step.</p>
+          <div class="task-workspace">
+            <aside class="class-sidebar" aria-labelledby="class-filter-heading">
+              <div class="class-sidebar-heading">
+                <p class="eyebrow">ORGANIZE</p>
+                <h3 id="class-filter-heading">Classes</h3>
+              </div>
+              <button class="class-filter-button is-active" id="filter-all" type="button" aria-pressed="true">All tasks <span id="all-task-count">0</span></button>
+              <div class="class-filter-list" id="class-filter-list"></div>
+              <p class="class-sidebar-help">Choose a color to customize each class.</p>
+            </aside>
+            <div class="task-results">
+              <div class="overdue-note" id="overdue-note" role="status" hidden></div>
+              <div class="task-list" id="task-list" aria-live="polite" aria-busy="false"></div>
+              <div class="empty-state" id="empty-state" hidden>
+                <div class="empty-art" aria-hidden="true"><span>✓</span></div>
+                <h3>A clear page is a good place to start.</h3>
+                <p>Your list is ready when you are. Add a task above to give yourself a clear next step.</p>
+              </div>
+            </div>
           </div>
           <p class="local-note"><span aria-hidden="true">ⓘ</span> Completion is saved here only. Nothing is changed in Canvas.</p>
         </section>

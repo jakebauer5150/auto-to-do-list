@@ -2,6 +2,8 @@
   'use strict';
 
   const STORAGE_KEY = 'next-up.tasks.v1';
+  const CLASS_COLORS_KEY = 'next-up.class-colors.v1';
+  const DEFAULT_CLASS_COLORS = ['#6477e8', '#d27951', '#27927c', '#bb70bd', '#ce9a3a', '#438ab7', '#db6683', '#769341'];
   const listElement = document.querySelector('#task-list');
   const emptyElement = document.querySelector('#empty-state');
   const overdueNote = document.querySelector('#overdue-note');
@@ -10,6 +12,49 @@
   const recommendationEmpty = document.querySelector('#recommendation-empty');
   const quickAddForm = document.querySelector('#quick-add-form');
   const formFeedback = document.querySelector('#form-feedback');
+  const classFilterList = document.querySelector('#class-filter-list');
+  const allFilterButton = document.querySelector('#filter-all');
+  const allTaskCount = document.querySelector('#all-task-count');
+  const clearAllButton = document.querySelector('#clear-all');
+
+  function loadClassColors() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(CLASS_COLORS_KEY) || '{}');
+      if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
+      return Object.fromEntries(Object.entries(stored).filter(([, color]) => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveClassColors() {
+    try {
+      localStorage.setItem(CLASS_COLORS_KEY, JSON.stringify(state.classColors));
+    } catch (_) {
+      // Keep the current colors for this session if storage is unavailable.
+    }
+  }
+
+  function taskClass(task) {
+    if (task.source === 'custom') return { id: 'custom', label: 'Custom tasks' };
+    const course = (task.courseName || '').trim().replace(/\s+/g, ' ');
+    return course
+      ? { id: `canvas:${course.toLocaleLowerCase()}`, label: course }
+      : { id: 'canvas:uncategorized', label: 'Canvas (no course)' };
+  }
+
+  function classColor(classId) {
+    if (state.classColors[classId]) return state.classColors[classId];
+    let hash = 0;
+    for (let i = 0; i < classId.length; i += 1) hash = (hash * 31 + classId.charCodeAt(i)) >>> 0;
+    return DEFAULT_CLASS_COLORS[hash % DEFAULT_CLASS_COLORS.length];
+  }
+
+  function getVisibleTasks() {
+    return state.selectedClass === 'all'
+      ? state.tasks
+      : state.tasks.filter((task) => taskClass(task).id === state.selectedClass);
+  }
 
   function localDateOffset(days) {
     const date = new Date();
@@ -307,6 +352,7 @@
   function makeTaskRow(task) {
     const row = document.createElement('article');
     row.className = `task-row${task.completed ? ' is-completed' : ''}`;
+    row.style.setProperty('--class-color', classColor(taskClass(task).id));
 
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
@@ -374,6 +420,7 @@
   function makeRecommendationCard(task, index) {
     const card = document.createElement('article');
     card.className = 'recommendation-card';
+    card.style.setProperty('--class-color', classColor(taskClass(task).id));
 
     const top = document.createElement('div');
     top.className = 'recommendation-card-top';
@@ -422,39 +469,120 @@
     return card;
   }
 
-  function renderRecommendations() {
-    const recommendations = sortTasks(state.tasks).filter((task) => !task.completed).slice(0, 3);
+  function renderClassFilters() {
+    const classes = new Map();
+    state.tasks.forEach((task) => {
+      const info = taskClass(task);
+      if (!classes.has(info.id)) classes.set(info.id, { ...info, count: 0 });
+      classes.get(info.id).count += 1;
+    });
+    const sortedClasses = [...classes.values()].sort((a, b) => a.label.localeCompare(b.label));
+    allTaskCount.textContent = String(state.tasks.length);
+    allFilterButton.classList.toggle('is-active', state.selectedClass === 'all');
+    allFilterButton.setAttribute('aria-pressed', String(state.selectedClass === 'all'));
+    classFilterList.replaceChildren(...sortedClasses.map((info) => {
+      const row = document.createElement('div');
+      row.className = 'class-filter-row';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `class-filter-button${state.selectedClass === info.id ? ' is-active' : ''}`;
+      button.setAttribute('aria-pressed', String(state.selectedClass === info.id));
+      button.title = `Show tasks for ${info.label}`;
+      const swatch = document.createElement('span');
+      swatch.className = 'class-filter-swatch';
+      swatch.style.backgroundColor = classColor(info.id);
+      const name = document.createElement('span');
+      name.className = 'class-filter-name';
+      name.textContent = info.label;
+      const count = document.createElement('span');
+      count.className = 'class-filter-count';
+      count.textContent = String(info.count);
+      button.append(swatch, name, count);
+      button.addEventListener('click', () => {
+        state.selectedClass = info.id;
+        render();
+      });
+
+      const colorLabel = document.createElement('label');
+      colorLabel.className = 'class-color-control';
+      colorLabel.title = `Change ${info.label} color`;
+      const accessibleLabel = document.createElement('span');
+      accessibleLabel.className = 'sr-only';
+      accessibleLabel.textContent = `Color for ${info.label}`;
+      const colorInput = document.createElement('input');
+      colorInput.type = 'color';
+      colorInput.value = classColor(info.id);
+      colorInput.setAttribute('aria-label', `Color for ${info.label}`);
+      colorInput.addEventListener('change', () => {
+        state.classColors[info.id] = colorInput.value;
+        saveClassColors();
+        render();
+      });
+      colorLabel.append(accessibleLabel, colorInput);
+      row.append(button, colorLabel);
+      return row;
+    }));
+  }
+
+  function renderRecommendations(visibleTasks) {
+    const recommendations = sortTasks(visibleTasks).filter((task) => !task.completed).slice(0, 3);
     recommendationList.replaceChildren(...recommendations.map(makeRecommendationCard));
     recommendationList.hidden = recommendations.length === 0;
     recommendationEmpty.hidden = recommendations.length > 0;
     if (recommendations.length) {
       recommendationEmpty.textContent = '';
-    } else if (state.tasks.length) {
+    } else if (visibleTasks.length) {
       recommendationEmpty.textContent = 'You’re all caught up. Reopen a completed task in the list when you’re ready to work on it again.';
+    } else if (state.selectedClass !== 'all') {
+      recommendationEmpty.textContent = 'There are no tasks in this class yet.';
     } else {
       recommendationEmpty.textContent = 'Add a custom task or import Canvas assignments to see your next priorities here.';
     }
   }
 
   function render() {
-    renderRecommendations();
-    const sorted = sortTasks(state.tasks);
+    const visibleTasks = getVisibleTasks();
+    renderClassFilters();
+    renderRecommendations(visibleTasks);
+    const sorted = sortTasks(visibleTasks);
     listElement.replaceChildren(...sorted.map(makeTaskRow));
-    const remaining = state.tasks.filter((task) => !task.completed).length;
+    const remaining = visibleTasks.filter((task) => !task.completed).length;
     summaryElement.innerHTML = `<strong>${remaining}</strong> ${remaining === 1 ? 'task' : 'tasks'} to do`;
-    emptyElement.hidden = state.tasks.length > 0;
-    listElement.hidden = state.tasks.length === 0;
+    clearAllButton.disabled = state.tasks.length === 0;
+    emptyElement.hidden = visibleTasks.length > 0;
+    listElement.hidden = visibleTasks.length === 0;
+    if (visibleTasks.length === 0 && state.selectedClass !== 'all') {
+      emptyElement.querySelector('h3').textContent = 'No tasks in this class yet.';
+      emptyElement.querySelector('p').textContent = 'Choose another class or add and import tasks to build this list.';
+    } else {
+      emptyElement.querySelector('h3').textContent = 'A clear page is a good place to start.';
+      emptyElement.querySelector('p').textContent = 'Your list is ready when you are. Add a task above to give yourself a clear next step.';
+    }
     const today = localDateOffset(0);
-    const overdueCount = state.tasks.filter((task) => !task.completed && task.dueDate && task.dueDate < today).length;
+    const overdueCount = visibleTasks.filter((task) => !task.completed && task.dueDate && task.dueDate < today).length;
     overdueNote.hidden = overdueCount === 0;
     overdueNote.textContent = overdueCount === 1
       ? 'You have 1 overdue task. Overdue tasks are shown first in your list.'
       : `You have ${overdueCount} overdue tasks. Overdue tasks are shown first in your list.`;
   }
 
-  const state = { ...loadTasks(), reviewItems: [] };
+  const state = { ...loadTasks(), reviewItems: [], classColors: loadClassColors(), selectedClass: 'all' };
   const todayDateElement = document.querySelector('#today-date');
   if (todayDateElement) todayDateElement.textContent = formatToday(new Date());
+  allFilterButton.addEventListener('click', () => {
+    state.selectedClass = 'all';
+    render();
+  });
+  clearAllButton.addEventListener('click', () => {
+    if (state.tasks.length === 0) return;
+    const confirmed = window.confirm('Are you sure you want to clear all tasks? This cannot be undone.');
+    if (!confirmed) return;
+    state.tasks = [];
+    state.selectedClass = 'all';
+    saveTasks(state.tasks);
+    formFeedback.textContent = 'All tasks cleared.';
+    render();
+  });
   quickAddForm.addEventListener('submit', (event) => {
     event.preventDefault();
     const titleInput = document.querySelector('#task-title-input');
